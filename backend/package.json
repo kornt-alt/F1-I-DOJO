@@ -1,0 +1,20 @@
+{
+  "name": "f1-idojo-backend",
+  "version": "1.0.0",
+  "description": "F1 I-DOJO GPIO monitor backend",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.0.3",
+    "express": "^4.18.2",
+    "mariadb": "^3.4.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "nodemon": "^3.0.0"
+  }
+}

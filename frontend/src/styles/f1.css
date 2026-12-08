@@ -1,0 +1,549 @@
+@custom-variant fit (@media (min-width: 1024px) and (min-height: 620px));
+
+/* Palette: white / grey carry the surfaces; ONE brand colour (admin-selectable, default black) is the action colour.
+   brand-dark / brand-ink / brand-bright / on-brand are derived from it at runtime by utils/brandColor.ts.
+   Charcoal = header, red = "answer wrong", green = "answer correct". */
+@theme {
+  --color-f1-brand: #111113;
+  --color-f1-brand-dark: #3f3f46;
+  --color-f1-brand-ink: #111113;
+  --color-f1-brand-bright: #ffffff;
+  --color-f1-on-brand: #ffffff; /* ตัวหนังสือบนปุ่มสีแบรนด์ — ถูกคำนวณใหม่ใน utils/brandColor.ts */
+  --color-f1-wrong: #dc0000;
+  --color-f1-wrong-bright: #ff3b3b;
+  --color-f1-ink: #111113;
+  --color-f1-ink-2: #3f3f46;
+  --color-f1-mute: #6b6b75;
+  --color-f1-paper: #f6f6f7;
+  --color-f1-panel: #ededef;
+  --color-f1-card: #ffffff;
+  --color-f1-line: #d4d4d8;
+  --color-f1-line-strong: #8b8b95;
+  --color-f1-ok-ink: #166534;
+  --color-f1-ok-bg: #f0fdf4;
+  --color-f1-bad: #991b1b;
+  --color-f1-bad-bg: #fef2f2;
+}
+
+/* แถบบน: ถ่านเข้ม (ชื่อ class เดิมคงไว้) */
+.f1-navy-bg {
+  background-color: #18181b;
+}
+
+.f1-paper-bg {
+  position: relative;
+  isolation: isolate;
+  background-color: #f6f6f7;
+  color: #111113;
+}
+/* chequered flag in the bottom-left corner, faded out */
+.f1-paper-bg::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: min(34vw, 420px);
+  height: min(24vh, 170px);
+  background: repeating-conic-gradient(#111113 0 25%, transparent 0 50%) 0 0 / 34px 34px;
+  opacity: 0.1;
+  -webkit-mask-image: linear-gradient(60deg, #000 0%, transparent 72%);
+  mask-image: linear-gradient(60deg, #000 0%, transparent 72%);
+  pointer-events: none;
+  z-index: -1;
+}
+/* blue / navy speed streaks sweeping in from the top-right */
+.f1-paper-bg::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(52vw, 760px);
+  height: min(46vh, 380px);
+  background: linear-gradient(
+    200deg,
+    transparent 0 46%,
+    color-mix(in srgb, var(--color-f1-brand) 10%, transparent) 46% 49%,
+    transparent 49% 53%,
+    rgba(24, 24, 27, 0.09) 53% 55%,
+    transparent 55% 58%,
+    color-mix(in srgb, var(--color-f1-brand) 6%, transparent) 58% 59.5%,
+    transparent 59.5%
+  );
+  pointer-events: none;
+  z-index: -1;
+}
+
+.f1-font-display {
+  font-family: "Oswald", "Noto Sans Thai", sans-serif;
+}
+
+.f1-font-mono {
+  font-family: "JetBrains Mono", monospace;
+}
+
+/* หน้าเกม (PlayPage ใส่ class นี้ที่ <html>): ขยายทั้งหน้าตามจอ เพราะ Tailwind ใช้ rem ทั้งหมด
+   1280×720 ≈ 16px · 1920×1080 ≈ 24px · 4K ≈ 48px — อ่านได้จากระยะ 2–3 ม. บนทีวี 55"
+   เอาค่าที่เล็กกว่าระหว่าง vw กับ vh จะได้ไม่ล้นจอทั้งแนวกว้างและแนวสูง (ใน iframe = ขนาด iframe) */
+html.f1-play-scale {
+  font-size: clamp(14px, min(1.25vw, 2.22vh), 48px);
+}
+
+/* spring curve เดียวกันทั้งเกม — เลยเป้านิดนึงแล้วเด้งกลับ */
+:root {
+  --f1-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --f1-spring-soft: cubic-bezier(0.22, 1.25, 0.4, 1);
+}
+
+/* ปุ่ม/การ์ดที่กดได้: กดยุบ ปล่อยเด้งคืน */
+.f1-press {
+  transition:
+    transform 0.35s var(--f1-spring),
+    translate 0.35s var(--f1-spring),
+    box-shadow 0.25s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.3s ease;
+}
+.f1-press:not(:disabled):active {
+  transform: scale(0.94);
+  transition-duration: 0.08s;
+}
+
+/* การ์ด/กล่องเด้งเข้า */
+@keyframes f1-pop-in-spring {
+  0% { opacity: 0; transform: scale(0.8) translateY(1.5rem); }
+  60% { opacity: 1; transform: scale(1.04) translateY(-0.25rem); }
+  80% { transform: scale(0.98) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.f1-pop-in-spring {
+  animation: f1-pop-in-spring 0.6s var(--f1-spring-soft) backwards;
+}
+
+/* เปลี่ยนข้อ: การ์ดคำถามเลื่อนเข้าจากขวาแล้วเด้ง */
+@keyframes f1-q-enter {
+  0% { opacity: 0; transform: translateX(12%) scale(0.92) rotate(1.5deg); }
+  60% { opacity: 1; transform: translateX(-1.5%) scale(1.02) rotate(-0.5deg); }
+  100% { opacity: 1; transform: translateX(0) scale(1) rotate(0); }
+}
+.f1-q-enter {
+  animation: f1-q-enter 0.6s var(--f1-spring-soft) backwards;
+}
+
+/* ตัวเลือกโผล่ทีละใบ (หน่วงด้วย animation-delay จาก PlayPage) */
+@keyframes f1-option-in {
+  0% { opacity: 0; transform: translateY(2rem) scale(0.85); }
+  65% { opacity: 1; transform: translateY(-0.35rem) scale(1.04); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.f1-option-in {
+  animation: f1-option-in 0.55s var(--f1-spring-soft) backwards;
+}
+
+/* ตอบถูก: เด้งแบบเยลลี่ */
+@keyframes f1-jelly {
+  0% { transform: scale(1, 1); }
+  25% { transform: scale(1.12, 0.9); }
+  40% { transform: scale(0.92, 1.1); }
+  55% { transform: scale(1.06, 0.96); }
+  70% { transform: scale(0.98, 1.03); }
+  100% { transform: scale(1, 1); }
+}
+.f1-jelly {
+  animation: f1-jelly 0.65s ease-out;
+}
+
+/* ตอบผิด: สั่นแรง + เอียงนิด ๆ */
+@keyframes f1-wobble {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  15% { transform: translateX(-6%) rotate(-3deg); }
+  30% { transform: translateX(5%) rotate(2.5deg); }
+  45% { transform: translateX(-4%) rotate(-2deg); }
+  60% { transform: translateX(3%) rotate(1deg); }
+  75% { transform: translateX(-1.5%) rotate(-0.5deg); }
+}
+.f1-wobble {
+  animation: f1-wobble 0.5s ease-out;
+}
+
+/* ไอคอน ✓/✗ หมุนเด้งเข้า */
+@keyframes f1-icon-pop {
+  0% { transform: scale(0) rotate(-120deg); }
+  70% { transform: scale(1.25) rotate(10deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.f1-icon-pop {
+  animation: f1-icon-pop 0.45s var(--f1-spring) backwards;
+}
+
+/* ตัวเลขคะแนนเพิ่ม: เด้ง */
+@keyframes f1-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.6); }
+  70% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+.f1-bump {
+  display: inline-block;
+  animation: f1-bump 0.5s var(--f1-spring);
+}
+
+/* จุดความคืบหน้า: เปลี่ยนสี/ความกว้างนุ่ม ๆ · ข้อที่เพิ่งถูกเด้ง */
+.f1-dot {
+  transition:
+    width 0.45s var(--f1-spring),
+    background-color 0.3s ease;
+}
+@keyframes f1-dot-pop {
+  0% { transform: scaleY(1); }
+  40% { transform: scale(1.3, 1.8); }
+  100% { transform: scale(1); }
+}
+.f1-dot-pop {
+  animation: f1-dot-pop 0.45s var(--f1-spring);
+}
+
+/* ตรา PASS/FAIL ปั๊มลงมา */
+@keyframes f1-stamp {
+  0% { opacity: 0; transform: scale(2.4) rotate(-12deg); }
+  55% { opacity: 1; transform: scale(0.88) rotate(2deg); }
+  75% { transform: scale(1.06) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+.f1-stamp {
+  display: inline-block;
+  animation: f1-stamp 0.7s var(--f1-spring-soft) 0.15s backwards;
+}
+
+/* แถวในกล่องสรุปผลไล่โผล่ทีละแถว (หน่วงด้วย animation-delay) */
+@keyframes f1-rise-in {
+  from { opacity: 0; transform: translateY(0.75rem) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.f1-rise-in {
+  animation: f1-rise-in 0.4s var(--f1-spring-soft) backwards;
+}
+
+/* VDO จางเข้า */
+@keyframes f1-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.f1-fade-in {
+  animation: f1-fade-in 0.4s ease-out backwards;
+}
+
+@keyframes f1-bounce-correct {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.08); }
+  60% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+.f1-correct-bounce {
+  animation: f1-bounce-correct 0.4s ease;
+}
+
+@keyframes f1-checkered-flash {
+  0% { opacity: 0; }
+  20% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+/* แฟลชเต็มจอ: แยก layer บน GPU แล้วเปลี่ยนแค่ opacity */
+.f1-checkered-flash {
+  will-change: opacity;
+  animation: f1-checkered-flash 0.6s ease-out forwards;
+  background-image: repeating-conic-gradient(#fff 0% 25%, #111 0% 50%);
+  background-size: 16px 16px;
+}
+
+@keyframes f1-redflag-flash {
+  0% { opacity: 0; }
+  25% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.f1-redflag-flash {
+  will-change: opacity;
+  animation: f1-redflag-flash 0.6s ease-out forwards;
+  background-color: #dc0000;
+}
+
+@keyframes f1-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+.f1-shake {
+  animation: f1-shake 0.4s;
+}
+
+@keyframes f1-speedlines {
+  0% { background-position: 0 0; }
+  100% { background-position: -200px 0; }
+}
+.f1-dragging {
+  background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-f1-brand) 35%, transparent) 0 2px, transparent 2px 14px);
+  animation: f1-speedlines 0.3s linear infinite;
+}
+
+/* เรืองแสงเต้น: เงาวาดครั้งเดียวใน ::after แล้วเต้นด้วย opacity/transform เท่านั้น
+   (animate box-shadow ตรง ๆ = วาดใหม่ทุกเฟรม Pi 4 ไม่ไหว) */
+@keyframes f1-pulse-scale {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes f1-pulse-opacity {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+.f1-glow {
+  position: relative;
+  animation: f1-pulse-scale 1.2s ease-in-out infinite;
+  will-change: transform;
+}
+.f1-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 1.5rem 0.5rem color-mix(in srgb, var(--color-f1-brand) 50%, var(--color-f1-brand-bright));
+  pointer-events: none;
+  animation: f1-pulse-opacity 1.2s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes f1-confetti-fall {
+  0% { transform: translateY(-10vh) rotate(0deg); }
+  100% { transform: translateY(110vh) rotate(720deg); }
+}
+.f1-confetti-piece {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 14px;
+  animation-name: f1-confetti-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform;
+}
+
+@keyframes f1-slot-blink {
+  0%, 100% {
+    border-color: var(--color-f1-brand);
+    background-color: color-mix(in srgb, var(--color-f1-brand) 10%, transparent);
+    box-shadow: 0 0 14px 2px color-mix(in srgb, var(--color-f1-brand) 35%, transparent);
+  }
+  50% {
+    border-color: #8b8b95;
+    background-color: rgba(255, 255, 255, 0.7);
+    box-shadow: none;
+  }
+}
+.f1-slot-blink {
+  animation: f1-slot-blink 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .f1-slot-blink {
+    animation: none;
+    border-color: var(--color-f1-brand);
+    background-color: color-mix(in srgb, var(--color-f1-brand) 10%, transparent);
+  }
+}
+
+@keyframes f1-backdrop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.f1-backdrop-fade {
+  animation: f1-backdrop-fade 0.15s ease-out;
+}
+
+@keyframes f1-modal-pop {
+  from { opacity: 0; transform: scale(0.9) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.f1-modal-pop {
+  animation: f1-modal-pop 0.45s var(--f1-spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .f1-backdrop-fade,
+  .f1-modal-pop {
+    animation: none;
+  }
+}
+
+/* ไฟ + รถ พุ่งออกจากจุดที่คลิก/วาง (BurstFx ใน PlayPage) */
+@keyframes f1-burst {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scale(1.15); opacity: 0; }
+}
+.f1-burst-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 22px;
+  line-height: 1;
+  animation: f1-burst 0.75s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+@keyframes f1-burst-ring {
+  from { width: 24px; height: 24px; opacity: 0.9; }
+  to { width: 90px; height: 90px; opacity: 0; }
+}
+.f1-burst-ring {
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  animation: f1-burst-ring 0.5s ease-out forwards;
+}
+
+/* รถวิ่งผ่านช่องเมื่อวางถูก */
+@keyframes f1-car-zoom {
+  0% { left: -2rem; opacity: 0; transform: translateY(-50%) scaleX(-1); }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 100%; opacity: 0; transform: translateY(-50%) scaleX(-1); }
+}
+.f1-car-zoom {
+  animation: f1-car-zoom 0.7s ease-in forwards;
+}
+
+@keyframes f1-pop-in {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.f1-pop-in {
+  animation: f1-pop-in 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .f1-burst-piece,
+  .f1-burst-ring,
+  .f1-car-zoom {
+    display: none;
+  }
+  .f1-pop-in {
+    animation: none;
+  }
+}
+
+/* แผงคำตอบที่เหลือเลื่อนขึ้นจากล่าง */
+@keyframes f1-sheet-up {
+  from { transform: translateY(100%); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.f1-sheet-up {
+  animation: f1-sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .f1-sheet-up {
+    animation: none;
+  }
+}
+
+/* เกมเลือกตอบ: ลดการเคลื่อนไหว — ไม่เด้ง/สั่น/กะพริบ ไม่มีแฟลชทับจอ และไม่มี confetti
+   (ผลถูก/ผิดยังเห็นจากสีและไอคอนของตัวเลือก) */
+@media (prefers-reduced-motion: reduce) {
+  .f1-correct-bounce,
+  .f1-shake,
+  .f1-glow,
+  .f1-pop-in-spring,
+  .f1-q-enter,
+  .f1-option-in,
+  .f1-jelly,
+  .f1-wobble,
+  .f1-icon-pop,
+  .f1-bump,
+  .f1-dot-pop,
+  .f1-stamp,
+  .f1-rise-in,
+  .f1-fade-in {
+    animation: none;
+  }
+  .f1-press,
+  .f1-dot {
+    transition: none;
+  }
+  .f1-press:not(:disabled):active {
+    transform: none;
+  }
+  .f1-checkered-flash,
+  .f1-redflag-flash,
+  .f1-confetti-piece {
+    display: none;
+  }
+  .f1-glow::after {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* ระหว่าง VDO กำลังเล่น (PlayPage ใส่ html.f1-video-playing): หยุดแอนิเมชันที่วนไม่หยุด
+   ให้ CPU/GPU ของ Pi 4 เหลือไว้ถอดรหัส VDO เต็มที่ */
+html.f1-video-playing .f1-glow,
+html.f1-video-playing .f1-glow::after {
+  animation-play-state: paused;
+}
+
+/* โหมดเบา ?lite=1 (html.f1-lite) — เผื่อจอ Station ยังกระตุก: เหลือแค่จางเข้าสั้น ๆ
+   ไม่มีแฟลชเต็มจอ, confetti, เรืองแสง, เยลลี่/สั่น (ผลถูก/ผิดยังเห็นจากสีและไอคอน) */
+html.f1-lite .f1-pop-in-spring,
+html.f1-lite .f1-q-enter,
+html.f1-lite .f1-option-in,
+html.f1-lite .f1-rise-in,
+html.f1-lite .f1-stamp,
+html.f1-lite .f1-modal-pop {
+  animation: f1-fade-in 0.2s ease-out backwards;
+}
+html.f1-lite .f1-jelly,
+html.f1-lite .f1-wobble,
+html.f1-lite .f1-icon-pop,
+html.f1-lite .f1-bump,
+html.f1-lite .f1-dot-pop,
+html.f1-lite .f1-glow,
+html.f1-lite .f1-video-spin,
+html.f1-lite .f1-glow::after {
+  animation: none;
+}
+/* ไอคอนหมุน "กำลังโหลด VDO" (PromptVideo) — ลดการเคลื่อนไหว: ไอคอนนิ่ง ข้อความยังบอกอยู่ */
+@media (prefers-reduced-motion: reduce) {
+  .f1-video-spin {
+    animation: none;
+  }
+}
+html.f1-lite .f1-checkered-flash,
+html.f1-lite .f1-redflag-flash,
+html.f1-lite .f1-confetti-piece {
+  display: none;
+}
+
+/* navbar (F1Header): ซ่อนลอยไว้เหนือจอ โชว์เมื่อเอาเมาส์ไปชี้มุมขวาบน — เผื่อพื้นที่จอให้เกม/
+   กันผู้เล่นเผลอกดเมนูระหว่างใช้งาน จอสัมผัสไม่มี hover จึงต้องมีทางเข้าอื่นสำรอง (เช่น URL ตรง) */
+.f1-header-hover-zone {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 4.5rem;
+  height: 3.5rem;
+  z-index: 60;
+}
+.f1-header-autohide {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  transform: translateY(-100%);
+  transition: transform 0.25s var(--f1-spring-soft);
+}
+.f1-header-hover-zone:hover ~ .f1-header-autohide,
+.f1-header-autohide:hover,
+.f1-header-autohide:focus-within {
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .f1-header-autohide {
+    transition: none;
+  }
+}

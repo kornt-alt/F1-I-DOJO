@@ -1,0 +1,10 @@
+# Changelog
+
+## [Unreleased]
+
+### Added — เริ่มโปรเจกต์ F1-I-DOJO (หน้า GPIO อย่างเดียว)
+- แยกหน้า `/I-DOJO/gpio` มาจาก F4-I-DOJO: ดูระดับ GPIO 2–27 สด + log ขอบขึ้น/ลง, สั่ง HIGH/LOW/pulse/input pull/ปล่อย (ต้องปลดล็อกก่อน), ตั้งชื่อขา, ทดสอบกล้องตรวจ OK/NG · `backend/gpio.js` ก๊อปมาไม่แก้
+- backend เหลือแค่ API GPIO + ตาราง `gpio_config` + `GET /api/health` (ไม่มีเกม / editor / อัปโหลดรูป / VDO)
+- `/` และ `/I-DOJO/` พาไปหน้า GPIO · header เป็น PIT 1
+- `deploy/setup-pi.sh` ติดตั้ง Pi ครั้งแรก (MariaDB + Apache + Node 20 + PM2 + pm2 startup) และ `deploy/apache-f1_idojo.conf`
+- เครื่อง dev ใช้ PGlite + ขาจำลองได้ผ่าน `run-dev.bat`
