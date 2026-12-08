@@ -6,19 +6,22 @@
 
 | รายการ | ค่า |
 |---|---|
-| เครื่อง | Raspberry Pi 4 `192.168.20.182` (Raspberry Pi OS Bullseye) |
+| เครื่อง | Raspberry Pi 4 Model B `192.168.0.255` (`raspberrypi`, aarch64, Raspberry Pi OS Bullseye) · WiFi `wlan0` รับ IP จาก DHCP วง `192.168.0.0/21` — `.255` เป็น IP ปกติของวงนี้ **ยังไม่ได้ fix IP** |
 | Web server | Apache2 :80 — เสิร์ฟ `backend/build` + proxy API |
-| Database | MariaDB บนเครื่องเดียวกัน bind `127.0.0.1` · DB `f1_idojo` · user `idojo`@localhost |
-| Node.js | 20 (NodeSource) |
-| Process manager | PM2 process `f1_idojo` · รันเป็น user ที่อยู่กลุ่ม `gpio` (ห้าม root) · systemd unit `pm2-<user>` |
+| Database | MariaDB 10.5.29 บนเครื่องเดียวกัน bind `127.0.0.1` · DB `f1_idojo` · user `idojo`@localhost |
+| Node.js | v22.23.5 (NodeSource `/usr/bin/node`) · PM2 7.1.4 (`npm i -g`, `/usr/bin/pm2`) |
+| Process manager | PM2 process `f1_idojo` · รันเป็น user `pi` (อยู่กลุ่ม `gpio`, ห้าม root) · systemd unit `pm2-pi` (enabled) |
 | Path | `/var/www/f1_idojo/backend` |
 
-> ค่า user SSH / เวอร์ชันจริง เติมหลังติดตั้งเสร็จ
+SSH: `ssh pi@192.168.0.255` (key auth จาก PC ของ Korn) · ติดตั้งครั้งแรก 2026-12-08
+
+### apt บน Bullseye (หมด LTS แล้ว)
+`security.debian.org` ยังมี index ของ `bullseye-security` แต่ลบไฟล์ .deb ไปแล้ว → `apt install` ได้ 404 · แก้แล้วโดยเปลี่ยนบรรทัดนั้นใน `/etc/apt/sources.list` เป็น `http://archive.debian.org/debian-security bullseye-security ...` (ไฟล์เดิม `/etc/apt/sources.list.bak-20261208`) · **อย่า `apt upgrade` ทั้งเครื่อง** (ค้าง ~410 แพ็กเกจ รวม kernel/chromium) ลงเฉพาะที่ใช้
 
 ## URL
 
-- หน้าเว็บ `http://192.168.20.182/I-DOJO/gpio` (`/` และ `/I-DOJO/` พาไปหน้านี้)
-- API `http://192.168.20.182/I-DOJO/api/...` → Apache proxy → `http://127.0.0.1:5000/api/...`
+- หน้าเว็บ `http://192.168.0.255/I-DOJO/gpio` (`/` และ `/I-DOJO/` พาไปหน้านี้)
+- API `http://192.168.0.255/I-DOJO/api/...` → Apache proxy → `http://127.0.0.1:5000/api/...`
 - route: `GET /api/health`, `GET /api/gpio`, `POST /api/gpio/pin/:n/{high|low|input|pulse|release}`, `POST /api/gpio/release-all`, `POST /api/gpio/edges/clear`, `GET`/`PUT /api/gpio/config`, `POST /api/gpio/inspect`
 - base path `/I-DOJO/` ตายตัว (`vite.config.ts` `base`, `routes.tsx` `basename`, Apache `Alias`)
 
@@ -47,7 +50,7 @@ DB_NAME=f1_idojo
 บน PC:
 ```bash
 cd frontend && npm install && npm run build          # → backend/build
-scp -r backend deploy <user>@192.168.20.182:/tmp/f1_idojo/   # ไม่เอา node_modules / .env / pglite-data
+scp -r backend deploy pi@192.168.0.255:/tmp/f1_idojo/   # ไม่เอา node_modules / .env / pglite-data
 ```
 บน Pi:
 ```bash
@@ -55,7 +58,7 @@ sudo mkdir -p /var/www/f1_idojo && sudo chown $USER:$USER /var/www/f1_idojo
 rsync -a --exclude node_modules --exclude .env --exclude pglite-data /tmp/f1_idojo/backend /var/www/f1_idojo/
 bash /tmp/f1_idojo/deploy/setup-pi.sh
 ```
-`setup-pi.sh` ลง mariadb-server + apache2 + Node 20 + pm2, สร้าง DB/user/`.env`, ตั้ง Apache vhost (`deploy/apache-f1_idojo.conf`), `pm2 start` + `pm2 save` + `pm2 startup` (ไม่มี startup → reboot แล้ว API หาย) · ต้องมี internet ตอนรัน
+`setup-pi.sh` ลง mariadb-server + apache2 + Node 22 + pm2, สร้าง DB/user/`.env`, ตั้ง Apache vhost (`deploy/apache-f1_idojo.conf`), `pm2 start` + `pm2 save` + `pm2 startup` (ไม่มี startup → reboot แล้ว API หาย) · ต้องมี internet ตอนรัน
 
 ## อัปเดตโค้ด
 

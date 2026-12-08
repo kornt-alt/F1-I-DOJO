@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ติดตั้งครั้งแรกบน Pi (Raspberry Pi OS Bullseye): MariaDB + Apache + Node 20 + PM2 แล้วรัน backend
+# ติดตั้งครั้งแรกบน Pi (Raspberry Pi OS Bullseye): MariaDB + Apache + Node 22 + PM2 แล้วรัน backend
 # ใช้: อัปโหลดโฟลเดอร์ backend/ (มี build/ แล้ว) ไปไว้ที่ /var/www/f1_idojo/backend ก่อน แล้วรัน
 #   bash setup-pi.sh            (รันในชื่อ user ที่จะรัน PM2 — ต้องอยู่กลุ่ม gpio และ sudo ได้ · ห้ามรันเป็น root)
 # รันซ้ำได้: ข้ามส่วนที่ทำไปแล้ว และไม่เขียนทับ backend/.env ที่มีอยู่
@@ -21,9 +21,9 @@ echo "== 1. apt: mariadb-server apache2"
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server apache2 curl ca-certificates openssl
 
-echo "== 2. Node.js 20 (NodeSource) + PM2"
+echo "== 2. Node.js 22 LTS (NodeSource) + PM2"
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 18 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
   sudo apt-get install -y nodejs
 fi
 command -v pm2 >/dev/null || sudo npm install -g pm2

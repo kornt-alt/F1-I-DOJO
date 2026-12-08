@@ -132,6 +132,8 @@ function hasRaspiGpio() {
 const DEFAULT_CONFIG = {
   labels: {},
   inspect: {
+    // waitResult=false (ค่าเริ่มต้นของ F1 — ไม่มีกล้องส่งผลกลับ) = สั่ง pulse ขา trigger อย่างเดียวแล้วจบ ได้ผล SENT
+    waitResult: false,
     triggerPin: 17, triggerActive: 'high', triggerMs: 100,
     okPin: 27, ngPin: 22, resultActive: 'high', pull: 'down', timeoutMs: 3000,
   },
@@ -152,6 +154,7 @@ function normalizeConfig(raw) {
   return {
     labels,
     inspect: {
+      waitResult: typeof i.waitResult === 'boolean' ? i.waitResult : d.waitResult,
       triggerPin: pin(i.triggerPin, d.triggerPin),
       triggerActive: i.triggerActive === 'low' ? 'low' : 'high',
       triggerMs: clampInt(i.triggerMs, 1, 5000, d.triggerMs),
@@ -360,10 +363,10 @@ class GpioController {
     return job;
   }
 
-  // กล้องตรวจ: pulse ขา trigger แล้วรอขา OK / NG ขาไหน active ก่อน
+  // กล้องตรวจ: pulse ขา trigger แล้วรอขา OK / NG ขาไหน active ก่อน (waitResult=false → pulse อย่างเดียว ผล SENT)
   async inspect(cfg) {
     const c = normalizeConfig({ inspect: cfg }).inspect;
-    if (new Set([c.triggerPin, c.okPin, c.ngPin]).size !== 3) throw new GpioError('ขา trigger / OK / NG ต้องไม่ซ้ำกัน');
+    if (c.waitResult && new Set([c.triggerPin, c.okPin, c.ngPin]).size !== 3) throw new GpioError('ขา trigger / OK / NG ต้องไม่ซ้ำกัน');
     if (this.inspecting) throw new GpioError('กำลังตรวจอยู่ รอผลรอบก่อน', 409);
     this.inspecting = true;
     const started = Date.now();
@@ -377,6 +380,11 @@ class GpioController {
       return row;
     };
     try {
+      if (!c.waitResult) {
+        this.cancel(c.triggerPin);
+        await this.pulse(c.triggerPin, { ms: c.triggerMs, active: c.triggerActive });
+        return finish('SENT');
+      }
       for (const p of [c.okPin, c.ngPin]) {
         this.cancel(p);
         await this.driver.input(p, c.pull.toUpperCase());

@@ -37,9 +37,14 @@ cd frontend && npx tsc --noEmit -p .          # type-check (run from frontend/)
 
 Spawns `raspi-gpio` per read/write (no native module; the PM2 user must be in group `gpio`), never claims pins, snapshots every pin at startup and restores touched pins on release / pulse end / SIGINT/SIGTERM. Polls every 100 ms only while someone requested status in the last 10 s, ~10 ms during an inspection (OK/NG must stay active ≥ 20 ms). No `raspi-gpio` or `GPIO_MOCK=1` → `MockGpio` **silently** — on a Bookworm+ OS (`pinctrl`, no `raspi-gpio`) the page would show mock pins; verify `"driver":"raspi-gpio"` after deploy. Config (labels + inspection pins/levels/timeouts) is the single-row table `gpio_config`, sanitised by `normalizeConfig`. No auth.
 
-## Production Pi
+## Production Pi (installed 2026-12-08)
 
-`192.168.20.182` — Pi 4, Bullseye. Layout per `DEPLOYMENT.md`: `/var/www/f1_idojo/backend`, PM2 `f1_idojo`, Apache :80, MariaDB DB `f1_idojo`. SSH user and verified versions: _fill in after first install_.
+- `ssh pi@192.168.0.255` (key auth, passwordless sudo). Pi 4 Model B, aarch64, Bullseye. On WiFi with a **DHCP** address in `192.168.0.0/21` (`.255` is a normal host address there) — not pinned yet, so it may change after a reboot.
+- `/var/www/f1_idojo/backend` (owner `pi`), PM2 app `f1_idojo` as user `pi` (group `gpio`), systemd unit `pm2-pi` runs `pm2 resurrect` at boot — run `pm2 save` after changing the process list. Node v22.23.5 + PM2 7.1.4 are system-wide (`/usr/bin`), unlike the F4 Pi's nvm setup.
+- Apache :80 vhost `f1_idojo` (`000-default` disabled), MariaDB 10.5 bound to `127.0.0.1`, DB `f1_idojo` / user `idojo`; credentials only in the Pi's `backend/.env` (600).
+- Bullseye is past LTS: `bullseye-security` in `/etc/apt/sources.list` points at `archive.debian.org` (security.debian.org 404s on the .debs). Don't `apt upgrade` the whole box.
+- Health: `curl -s http://localhost/I-DOJO/api/health` → `"db":"mariadb"`, `/I-DOJO/api/gpio` → `"driver":"raspi-gpio"`.
+- Deploy (no git remote yet): build on the PC, tar `backend/` (no `node_modules`/`.env`) to the Pi, rsync into place, `npm install --omit=dev`, `pm2 restart f1_idojo`.
 
 ## Conventions
 

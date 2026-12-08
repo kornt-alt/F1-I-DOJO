@@ -13,7 +13,7 @@ type Level = 0 | 1;
 type PinState = { level: Level; func: string; pull: string };
 type PinRow = PinState & { pin: number; physical: number; note: string; orig: PinState; touched: boolean; busy: string; count: number };
 type Edge = { id: number; at: number; pin: number; level: Level };
-type InspectRow = { at: number; result: "OK" | "NG" | "TIMEOUT" | "BOTH" | "STUCK"; ms: number; detail?: string; triggerPin: number; okPin: number; ngPin: number };
+type InspectRow = { at: number; result: "OK" | "NG" | "TIMEOUT" | "BOTH" | "STUCK" | "SENT"; ms: number; detail?: string; triggerPin: number; okPin: number; ngPin: number };
 type Status = {
   driver: string;
   pins: PinRow[];
@@ -22,6 +22,7 @@ type Status = {
   inspect: { busy: boolean; history: InspectRow[] };
 };
 type InspectCfg = {
+  waitResult: boolean;
   triggerPin: number;
   triggerActive: "high" | "low";
   triggerMs: number;
@@ -40,6 +41,7 @@ const RESULT_TEXT: Record<InspectRow["result"], string> = {
   TIMEOUT: "หมดเวลา — กล้องไม่ตอบ",
   BOTH: "OK และ NG ขึ้นพร้อมกัน",
   STUCK: "ขา OK/NG ค้างก่อนสั่งถ่าย",
+  SENT: "ส่ง trigger แล้ว",
 };
 const PIN_OPTIONS = Array.from({ length: 26 }, (_, i) => i + 2);
 
@@ -267,10 +269,14 @@ export function GpioPage() {
         {/* กล้องตรวจ OK / NG */}
         <section className="space-y-3 rounded-sm border-2 border-f1-line bg-white/90 p-4" aria-label="กล้องตรวจ OK/NG">
           <h2 className="f1-font-display flex items-center gap-2 text-lg font-bold text-f1-ink">
-            <Camera className="size-5 text-f1-brand-ink" /> กล้องถ่ายรูปตรวจ OK / NG
+            <Camera className="size-5 text-f1-brand-ink" /> {ic?.waitResult ? "กล้องถ่ายรูปตรวจ OK / NG" : "สั่ง trigger"}
           </h2>
           {ic ? (
             <>
+              <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-zinc-700">
+                <input type="checkbox" checked={ic.waitResult} onChange={(e) => editInspect({ waitResult: e.target.checked })} />
+                รอผล OK / NG จากกล้อง <span className="text-xs text-f1-mute">(ไม่ติ๊ก = ส่ง pulse ออกขา trigger อย่างเดียว)</span>
+              </label>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <PinSelect label="ขา trigger (ส่งไปกล้อง)" value={ic.triggerPin} onChange={(n) => editInspect({ triggerPin: n })} />
                 <Choice label="trigger active" value={ic.triggerActive} options={[["high", "HIGH"], ["low", "LOW"]]} onChange={(v) => editInspect({ triggerActive: v })} />
@@ -278,18 +284,24 @@ export function GpioPage() {
                   <span>ความยาว pulse (ms)</span>
                   <Input type="number" min={1} max={5000} value={ic.triggerMs} onChange={(e) => editInspect({ triggerMs: Number(e.target.value) || 1 })} className="border-[#8B8B95] bg-white text-f1-ink" />
                 </label>
-                <label className="space-y-1 text-sm text-zinc-700">
-                  <span>รอผลไม่เกิน (ms)</span>
-                  <Input type="number" min={100} max={60000} value={ic.timeoutMs} onChange={(e) => editInspect({ timeoutMs: Number(e.target.value) || 100 })} className="border-[#8B8B95] bg-white text-f1-ink" />
-                </label>
-                <PinSelect label="ขา OK (รับจากกล้อง)" value={ic.okPin} onChange={(n) => editInspect({ okPin: n })} />
-                <PinSelect label="ขา NG (รับจากกล้อง)" value={ic.ngPin} onChange={(n) => editInspect({ ngPin: n })} />
-                <Choice label="OK/NG active" value={ic.resultActive} options={[["high", "HIGH"], ["low", "LOW"]]} onChange={(v) => editInspect({ resultActive: v })} />
-                <Choice label="pull ของขา OK/NG" value={ic.pull} options={[["down", "DOWN"], ["up", "UP"], ["none", "NONE"]]} onChange={(v) => editInspect({ pull: v })} />
+                {ic.waitResult && (
+                  <>
+                    <label className="space-y-1 text-sm text-zinc-700">
+                      <span>รอผลไม่เกิน (ms)</span>
+                      <Input type="number" min={100} max={60000} value={ic.timeoutMs} onChange={(e) => editInspect({ timeoutMs: Number(e.target.value) || 100 })} className="border-[#8B8B95] bg-white text-f1-ink" />
+                    </label>
+                    <PinSelect label="ขา OK (รับจากกล้อง)" value={ic.okPin} onChange={(n) => editInspect({ okPin: n })} />
+                    <PinSelect label="ขา NG (รับจากกล้อง)" value={ic.ngPin} onChange={(n) => editInspect({ ngPin: n })} />
+                    <Choice label="OK/NG active" value={ic.resultActive} options={[["high", "HIGH"], ["low", "LOW"]]} onChange={(v) => editInspect({ resultActive: v })} />
+                    <Choice label="pull ของขา OK/NG" value={ic.pull} options={[["down", "DOWN"], ["up", "UP"], ["none", "NONE"]]} onChange={(v) => editInspect({ pull: v })} />
+                  </>
+                )}
               </div>
-              <p className="text-xs text-f1-mute">
-                ตั้งสัญญาณ OK/NG ของกล้องให้ค้างอย่างน้อย 20 ms · ถ้าขา OK/NG ยัง active ค้างจากรอบก่อนเกิน 1 วิ จะไม่สั่งถ่ายและขึ้นว่า "ค้าง"
-              </p>
+              {ic.waitResult && (
+                <p className="text-xs text-f1-mute">
+                  ตั้งสัญญาณ OK/NG ของกล้องให้ค้างอย่างน้อย 20 ms · ถ้าขา OK/NG ยัง active ค้างจากรอบก่อนเกิน 1 วิ จะไม่สั่งถ่ายและขึ้นว่า "ค้าง"
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-3">
                 <Button
                   variant="outline"
@@ -304,19 +316,21 @@ export function GpioPage() {
                   onClick={() => void inspect()}
                   className="h-12 bg-f1-brand px-6 text-lg font-bold text-f1-on-brand hover:bg-f1-brand-dark"
                 >
-                  <Camera className="size-5" /> {inspecting ? "กำลังตรวจ…" : "ถ่ายรูปตรวจ"}
+                  <Camera className="size-5" /> {ic.waitResult ? (inspecting ? "กำลังตรวจ…" : "ถ่ายรูปตรวจ") : inspecting ? "กำลังส่ง…" : `สั่ง trigger (GPIO${ic.triggerPin})`}
                 </Button>
-                <span className="flex items-center gap-2 text-sm text-zinc-700">
-                  <Led on={pinById(ic.okPin)?.level === resultActive} /> OK
-                  <Led on={pinById(ic.ngPin)?.level === resultActive} className="ml-2" /> NG
-                  <span className="text-xs text-f1-mute">(active ตอนนี้)</span>
-                </span>
+                {ic.waitResult && (
+                  <span className="flex items-center gap-2 text-sm text-zinc-700">
+                    <Led on={pinById(ic.okPin)?.level === resultActive} /> OK
+                    <Led on={pinById(ic.ngPin)?.level === resultActive} className="ml-2" /> NG
+                    <span className="text-xs text-f1-mute">(active ตอนนี้)</span>
+                  </span>
+                )}
                 {lastInspect && (
                   <span
                     role="status"
                     className={cn(
                       "f1-font-display rounded-md px-4 py-2 text-xl font-bold",
-                      lastInspect.result === "OK" ? "bg-[#15803D] text-white" : lastInspect.result === "NG" ? "bg-f1-wrong text-white" : "bg-zinc-200 text-f1-ink",
+                      lastInspect.result === "OK" || lastInspect.result === "SENT" ? "bg-[#15803D] text-white" : lastInspect.result === "NG" ? "bg-f1-wrong text-white" : "bg-zinc-200 text-f1-ink",
                     )}
                   >
                     {RESULT_TEXT[lastInspect.result]} · {lastInspect.ms} ms
@@ -337,12 +351,12 @@ export function GpioPage() {
                     {status.inspect.history.slice(0, 10).map((h) => (
                       <tr key={h.at} className="border-t border-f1-line">
                         <td className="py-1 pr-3 font-mono">{clock(h.at)}</td>
-                        <td className={cn("py-1 pr-3 font-bold", h.result === "OK" ? "text-f1-ok-ink" : h.result === "NG" ? "text-f1-wrong" : "text-zinc-600")}>
+                        <td className={cn("py-1 pr-3 font-bold", h.result === "OK" || h.result === "SENT" ? "text-f1-ok-ink" : h.result === "NG" ? "text-f1-wrong" : "text-zinc-600")}>
                           {RESULT_TEXT[h.result]}
                         </td>
                         <td className="py-1 pr-3 font-mono">{h.ms} ms</td>
                         <td className="py-1 font-mono text-zinc-600">
-                          {h.triggerPin} / {h.okPin} / {h.ngPin}
+                          {h.result === "SENT" ? `${h.triggerPin} / – / –` : `${h.triggerPin} / ${h.okPin} / ${h.ngPin}`}
                         </td>
                       </tr>
                     ))}
