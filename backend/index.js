@@ -4,7 +4,7 @@ const mariadb = require('mariadb');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
-const { setupGpio, createGpioRouter } = require('./gpio');
+const { setupGpio, createGpioRouter, GpioError, normalizeConfig } = require('./gpio');
 
 const app = express();
 
@@ -83,8 +83,72 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
+const ready = setupGpio();
+
+async function loadGpioConfig() {
+  const rows = await query('SELECT data FROM gpio_config WHERE singleton = 1');
+  return normalizeConfig(rows.length ? JSON.parse(rows[0].data) : null);
+}
+
+// ---------- รับสัญญาณจากเครื่องอื่น: GET /gpio?status=high|low[&pulse=ms][&pin=n] (แบบเดียวกับ F2_1-I-DOJO) ----------
+//   /gpio?status=high            → ขา trigger HIGH ค้าง
+//   /gpio?status=low             → ขา trigger LOW ค้าง
+//   /gpio?status=high&pulse=500  → HIGH 500 ms แล้วคืนค่าเดิม (ตอบทันที ไม่รอ pulse จบ)
+//   pin= ไม่ใส่ = ขา trigger ที่ตั้งไว้ในหน้า GPIO (ค่าเริ่มต้น GPIO17 / ขา 11)
+// ยอมให้คั่นด้วย ? แทน & ได้ (/gpio?status=high?pulse=500) เพราะเครื่องที่ยิงมาอาจต่อ URL แบบนั้น — ห้ามเปลี่ยนไปใช้ req.query
+function parseLooseQuery(url) {
+  const i = url.indexOf('?');
+  const out = {};
+  if (i < 0) return out;
+  for (const part of url.slice(i + 1).split(/[?&]/)) {
+    if (!part) continue;
+    const [k, v = ''] = part.split('=');
+    try {
+      out[decodeURIComponent(k).trim().toLowerCase()] = decodeURIComponent(v).trim().toLowerCase();
+    } catch {
+      out[k.toLowerCase()] = v.toLowerCase();
+    }
+  }
+  return out;
+}
+
+app.get(['/gpio', '/api/signal'], async (req, res) => {
+  try {
+    const ctl = await ready;
+    if (!ctl) throw new GpioError('เปิด GPIO ไม่ได้ — ดู log ของ backend', 503);
+    const q = parseLooseQuery(req.originalUrl);
+    const status = { high: true, '1': true, on: true, low: false, '0': false, off: false }[q.status];
+    if (status === undefined) throw new GpioError('ต้องใส่ status=high หรือ status=low เช่น /gpio?status=high&pulse=500');
+    const pin = q.pin ? ctl.check(q.pin) : (await loadGpioConfig()).inspect.triggerPin;
+    if (q.pulse !== undefined && q.pulse !== '') {
+      const ms = Number(q.pulse);
+      if (!Number.isFinite(ms) || ms < 1 || ms > 60_000) throw new GpioError('pulse ต้องเป็นตัวเลข 1–60000 (ms)');
+      ctl.cancel(pin); // สัญญาณใหม่มาแทนรอบเดิมที่ยังไม่จบ
+      ctl.pulse(pin, { ms, active: status ? 'high' : 'low' });
+      return res.json({ ok: true, pin, status: status ? 'high' : 'low', pulse: Math.round(ms) });
+    }
+    await ctl.setLevel(pin, status);
+    res.json({ ok: true, pin, status: status ? 'high' : 'low' });
+  } catch (e) {
+    if (!(e instanceof GpioError)) console.error('[signal]', e);
+    res.status(e.status || 500).json({ ok: false, error: e.message || 'gpio error' });
+  }
+});
+
+// pulse ขา trigger ตามค่าที่ตั้งไว้ในหน้า GPIO ทั้งหมด (เหมือนกดปุ่ม "สั่ง trigger") · ตอบหลัง pulse จบ
+app.post('/api/trigger', async (req, res) => {
+  try {
+    const ctl = await ready;
+    if (!ctl) throw new GpioError('เปิด GPIO ไม่ได้ — ดู log ของ backend', 503);
+    res.json(await ctl.inspect((await loadGpioConfig()).inspect));
+  } catch (e) {
+    if (!(e instanceof GpioError)) console.error('[trigger]', e);
+    res.status(e.status || 500).json({ error: e.message || 'trigger error' });
+  }
+});
+
 // สั่งขาผ่าน raspi-gpio · เครื่องที่ไม่มี raspi-gpio หรือ GPIO_MOCK=1 = ขาจำลอง · ปิดโปรแกรมแล้วคืนค่าขาเดิม
-app.use('/api/gpio', createGpioRouter({ query, ready: setupGpio() }));
+app.use('/api/gpio', createGpioRouter({ query, ready }));
 
 // ========== START ==========
 const PORT = process.env.PORT || 5000;

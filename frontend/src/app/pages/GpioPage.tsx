@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Cpu, Lock, RotateCcw, Save, Trash2, Unlock } from "lucide-react";
+import { Camera, Copy, Cpu, Lock, RotateCcw, Save, Send, Trash2, Unlock } from "lucide-react";
 import { F1Header } from "../components/F1Header";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -110,6 +110,91 @@ function Choice<T extends string>({ value, options, onChange, label }: { value: 
         ))}
       </div>
     </div>
+  );
+}
+
+// การ์ดสร้าง URL สำหรับเครื่องอื่นยิงมาสั่งขา: GET /gpio?status=high|low[&pulse=ms][&pin=n] (backend/index.js)
+function SignalCard({ pins, labels, defaultPin, armed, onFired }: {
+  pins: PinRow[]; labels: Record<string, string>; defaultPin: number | undefined; armed: boolean; onFired: () => void;
+}) {
+  const [pin, setPin] = useState<number | null>(null); // null = ยังไม่เลือก → ใช้ขา trigger ที่ตั้งไว้
+  const [level, setLevel] = useState<"high" | "low">("high");
+  const [usePulse, setUsePulse] = useState(true);
+  const [ms, setMs] = useState(500);
+  const [omitPin, setOmitPin] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const chosen = pin ?? defaultPin ?? 17;
+  const query = `status=${level}${usePulse ? `&pulse=${ms}` : ""}${omitPin ? "" : `&pin=${chosen}`}`;
+  const url = `${window.location.origin}/gpio?${query}`;
+  const phys = (n: number) => pins.find((p) => p.pin === n)?.physical;
+
+  async function fire() {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/signal?${query}`);
+      const json = await res.json().catch(() => ({}));
+      setMsg(res.ok ? `ส่งแล้ว: GPIO${json.pin} ${String(json.status).toUpperCase()}${json.pulse ? ` ${json.pulse} ms` : " (ค้าง)"}` : json.error || `HTTP ${res.status}`);
+      onFired();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setMsg("คัดลอก URL แล้ว");
+    } catch {
+      setMsg("คัดลอกไม่ได้ (browser ไม่อนุญาต) — เลือกข้อความแล้วก๊อปเอง");
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-sm border-2 border-f1-line bg-white/90 p-4" aria-label="ยิงสัญญาณสั่งขา">
+      <h2 className="f1-font-display flex items-center gap-2 text-lg font-bold text-f1-ink">
+        <Send className="size-5 text-f1-brand-ink" /> ยิงสัญญาณสั่งขา (URL สำหรับเครื่องอื่น)
+      </h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="space-y-1 text-sm text-zinc-700">
+          <span>ขา</span>
+          <select
+            value={chosen}
+            onChange={(e) => setPin(Number(e.target.value))}
+            className="block h-9 w-full rounded-md border border-[#8B8B95] bg-white px-2 text-f1-ink"
+          >
+            {PIN_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                GPIO{n}{phys(n) ? ` · ขา ${phys(n)}` : ""}{labels[n] ? ` · ${labels[n]}` : ""}{n === defaultPin ? " (trigger)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Choice label="status" value={level} options={[["high", "HIGH"], ["low", "LOW"]]} onChange={setLevel} />
+        <Choice
+          label="แบบ"
+          value={usePulse ? "pulse" : "hold"}
+          options={[["pulse", "pulse แล้วคืน"], ["hold", "ค้างไว้"]]}
+          onChange={(v) => setUsePulse(v === "pulse")}
+        />
+        <label className="space-y-1 text-sm text-zinc-700">
+          <span>pulse (ms)</span>
+          <Input type="number" min={1} max={60000} value={ms} disabled={!usePulse}
+            onChange={(e) => setMs(Math.min(60000, Math.max(1, Math.round(Number(e.target.value) || 1))))} />
+        </label>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-zinc-700">
+        <input type="checkbox" checked={omitPin} onChange={(e) => setOmitPin(e.target.checked)} />
+        ไม่ใส่ pin ใน URL (ใช้ขา trigger ที่ตั้งไว้ตอนนั้น{defaultPin ? ` — ตอนนี้ GPIO${defaultPin}` : ""})
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 select-all break-all rounded-sm border border-f1-line bg-zinc-50 px-3 py-2 text-sm text-f1-ink">{url}</code>
+        <Button type="button" variant="outline" onClick={copy}>
+          <Copy className="size-4" /> คัดลอก
+        </Button>
+        <Button type="button" onClick={fire} disabled={!armed} title={armed ? "" : "ติ๊ก ปลดล็อกสั่งขา ก่อน"}>
+          <Send className="size-4" /> ยิงทดสอบ
+        </Button>
+      </div>
+      {msg && <p className="text-sm text-zinc-700">{msg}</p>}
+    </section>
   );
 }
 
@@ -265,6 +350,14 @@ export function GpioPage() {
         </p>
         {error && <p className="rounded-sm border border-f1-wrong/40 bg-f1-bad-bg px-3 py-2 text-sm text-f1-bad">เชื่อมต่อ GPIO ไม่ได้: {error}</p>}
         {notice && <p className="rounded-sm border border-f1-line bg-zinc-50 px-3 py-2 text-sm text-zinc-700">{notice}</p>}
+
+        <SignalCard
+          pins={status?.pins ?? []}
+          labels={cfg?.labels ?? {}}
+          defaultPin={cfg?.inspect.triggerPin}
+          armed={armed}
+          onFired={() => void refresh()}
+        />
 
         {/* กล้องตรวจ OK / NG */}
         <section className="space-y-3 rounded-sm border-2 border-f1-line bg-white/90 p-4" aria-label="กล้องตรวจ OK/NG">

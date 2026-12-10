@@ -500,4 +500,4 @@ async function setupGpio() {
   return ctl;
 }
 
-module.exports = { setupGpio, createGpioRouter, GpioController, MockGpio, normalizeConfig, PINS };
+module.exports = { setupGpio, createGpioRouter, GpioController, MockGpio, GpioError, normalizeConfig, PINS };

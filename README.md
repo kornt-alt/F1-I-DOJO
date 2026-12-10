@@ -1,6 +1,6 @@
 # F1-I-DOJO — GPIO monitor (PIT 1)
 
-หน้าเว็บดู/สั่งสัญญาณ GPIO ของ Raspberry Pi สถานี F1 (input สด + log ขอบขึ้น/ลง, สั่ง output/pulse, ตั้งชื่อขา, ทดสอบกล้องตรวจ OK/NG)
+หน้าเว็บดู/สั่งสัญญาณ GPIO ของ Raspberry Pi สถานี F1 (input สด + log ขอบขึ้น/ลง, สั่ง output/pulse, ตั้งชื่อขา, ปุ่มสั่ง trigger — สถานีนี้ไม่มีกล้องส่ง OK/NG กลับ)
 แยกมาจากหน้า `/gpio` ของ `D:\SCRIPT\IOT\F4-I-DOJO` — ไม่มีเกม / editor / VDO
 
 - `backend/` — Express (CommonJS) + MariaDB · `gpio.js` สั่งขาผ่าน `raspi-gpio`
